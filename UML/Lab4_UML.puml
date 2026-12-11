@@ -1,0 +1,170 @@
+@startuml
+title Laboratorium 4 - dysponowanie sił PSP: diagram klas
+skinparam shadowing false
+skinparam classAttributeIconSize 0
+skinparam packageStyle rectangle
+hide empty members
+legend top left
+  |= Kolor |= Wzorzec |
+  |<#C8E6C9>   | Obserwator |
+  |<#FFE0B2>   | Strategia |
+  |<#B2DFDB>   | Iterator |
+  |<#BBDEFB>   | Stan |
+endlegend
+
+class Main {
+  + {static} main(args): void
+}
+
+package ui {
+  class MainWindow <<JFrame>> {
+    - refresh(): void
+    - appendLog(line): void
+  }
+  class MapPanel <<JPanel>> {
+    # paintComponent(g): void
+    - toPoint(location): Point
+  }
+  class TruckPainter {
+    + {static} paint(g, x, y, facingLeft, beaconOn): void
+  }
+  class LegendPanel <<JPanel>> {
+    # paintComponent(g): void
+  }
+}
+
+package simulation {
+  class Simulation {
+    - tick: int
+    + step(): void
+    + newIncident(): void
+  }
+  class IncidentGenerator {
+    + generate(tick): Incident
+  }
+}
+
+package model {
+  class Incident <<record>> {
+    id, type, location, createdTick
+    travelTicks, actionTicks, returnTicks
+    falseAlarm: boolean
+    + typeAt(tick): IncidentType
+    + totalTicks(): int
+  }
+  enum IncidentType {
+    PZ
+    MZ
+    AF
+    + vehicles(): int
+  }
+  class Location <<record>> {
+    lat, lon: double
+    + distanceKm(other): double
+  }
+}
+
+package dispatch {
+  class DispatchCenter <<Context, ObservedSubject>> #C8E6C9 {
+    + setStrategy(strategy): void
+    + addObserver(observer): void
+    + removeObserver(observer): void
+    + notifyObserver(observer, incident, count): void
+    + notifyObservers(incident, assignment): void
+    + dispatch(incident): int
+  }
+  interface DispatchStrategy <<Strategy>> #FFE0B2 {
+    + order(stations, target): List<FireStation>
+  }
+  class NearestStationStrategy <<ConcreteStrategy>> #FFE0B2 {
+    + order(stations, target): List<FireStation>
+  }
+}
+
+package station {
+  interface StationObserver <<Observer>> #C8E6C9 {
+    + update(incident, vehicleCount): void
+  }
+  class FireStation <<ConcreteObserver>> #C8E6C9 {
+    - name: String
+    - location: Location
+    + update(incident, vehicleCount): void
+    + step(): void
+    + freeVehicles(): int
+  }
+  interface "Iterable<FireStation>" as Aggregate <<Aggregate>> #B2DFDB {
+    + iterator(): Iterator<FireStation>
+  }
+  interface "Iterator<FireStation>" as Cursor <<Iterator>> #B2DFDB {
+    + hasNext(): boolean
+    + next(): FireStation
+  }
+  class StationCollection <<ConcreteAggregate>> #B2DFDB {
+    + iterator(): Iterator<FireStation>
+  }
+  class StationIterator <<ConcreteIterator>> #B2DFDB {
+    - index: int
+    + hasNext(): boolean
+    + next(): FireStation
+  }
+  class KrakowStations {
+    + {static} create(): StationCollection
+  }
+}
+
+package vehicle {
+  class Vehicle <<Context>> #BBDEFB {
+    + dispatch(incident): void
+    + update(): void
+    ~ setState(state): void
+  }
+  interface VehicleState <<State>> #BBDEFB {
+    + update(vehicle): void
+    + symbol(): String
+    + isFree(): boolean
+    + incident(): Incident
+    + position(): double
+    + isReturning(): boolean
+  }
+  class FreeState <<ConcreteState>> #BBDEFB
+  class TravelingState <<ConcreteState>> #BBDEFB
+  class ActingState <<ConcreteState>> #BBDEFB
+  class ReturningState <<ConcreteState>> #BBDEFB
+}
+
+Main ..> MainWindow
+MainWindow *--> MapPanel
+MainWindow --> Simulation
+MainWindow ..> KrakowStations
+MapPanel --> Simulation
+MapPanel ..> TruckPainter
+MainWindow *--> LegendPanel
+LegendPanel ..> MapPanel : kolory
+LegendPanel ..> TruckPainter
+
+Simulation *--> IncidentGenerator
+Simulation *--> DispatchCenter
+Simulation o--> "0..*" Incident
+IncidentGenerator ..> Incident : <<create>>
+Incident --> IncidentType
+Incident --> Location
+
+DispatchCenter o-left-> DispatchStrategy : strategy
+DispatchStrategy <|.. NearestStationStrategy
+DispatchCenter o--> "0..*" StationObserver : observers
+DispatchCenter --> StationCollection : stations
+
+StationObserver <|.. FireStation
+Aggregate <|.. StationCollection
+Cursor <|.. StationIterator
+StationCollection .right.> StationIterator : <<create>>
+StationCollection o--> "1..*" FireStation
+KrakowStations ..> StationCollection : <<create>>
+
+FireStation *--> "5" Vehicle
+Vehicle -right-> VehicleState : state
+VehicleState <|.. FreeState
+VehicleState <|.. TravelingState
+VehicleState <|.. ActingState
+VehicleState <|.. ReturningState
+@enduml
